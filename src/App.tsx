@@ -408,7 +408,6 @@ export default function App() {
   }
 
   if (publicRoute) return <main className={`public-page theme-${publicBox?.theme ?? 'midnight'}`}>
-    <a className="wordmark public-brand" href="/"><span>ask</span><span className="wordmark-any">any</span></a>
     <div className="public-wrap">{loading ? <div className="center-state"><LoaderCircle className="spin" /> Loading question box</div> : publicBox ? <section className="public-card">
       <span className="eyebrow"><i className="live-dot" /> anonymous question box</span>
       {publicBox.logoUrl ? <img className="public-owner-logo" src={publicBox.logoUrl} alt="" /> : <div className="public-owner-fallback" role="img" aria-label="askany"><span>ask</span><strong>any</strong></div>}
