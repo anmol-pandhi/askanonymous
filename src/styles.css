@@ -89,10 +89,6 @@
 .auth-mode{min-height:34px;border:0;border-radius:2px;color:#8f968a;background:transparent;font-size:11px;cursor:pointer}
 .auth-mode:hover,.auth-mode.selected{color:var(--ink);background:#292f27}
 .signin-form input[type=password]{letter-spacing:.04em}
-.forgot-password{margin-top:11px}
-.forgot-password:disabled{opacity:.55;cursor:not-allowed}
-.recovery-wrap{display:grid;min-height:calc(100vh - 78px);place-items:center;padding:30px 20px}
-.recovery-panel{width:min(100%,414px)}
 @media(min-width:761px){
 	.home-grid{grid-template-columns:minmax(0,1fr) minmax(330px,40%);gap:22px;padding-top:20px}
 	.home-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:10px}

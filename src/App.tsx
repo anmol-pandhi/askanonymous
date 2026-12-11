@@ -47,7 +47,6 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
-  const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [title, setTitle] = useState('Ask me anything');
   const [username, setUsername] = useState('');
   const [question, setQuestion] = useState('');
@@ -64,10 +63,7 @@ export default function App() {
   useEffect(() => {
     if (!supabase) return;
     void supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, current) => {
-      setSession(current);
-      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
-    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, current) => setSession(current));
     return () => subscription.unsubscribe();
   }, []);
 
@@ -142,26 +138,6 @@ export default function App() {
       setDemoOwner(cleanEmail);
       setNotice('Demo access is stored only on this device.');
     }
-    setBusy(false);
-  }
-
-  async function requestPasswordReset() {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) { setNotice('Enter your email first.'); return; }
-    if (!supabase) { setNotice('Password reset is available after Supabase is connected.'); return; }
-    setBusy(true); setNotice('');
-    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo: window.location.origin });
-    setNotice(error ? error.message : 'If an account exists, a password reset email is on its way.');
-    setBusy(false);
-  }
-
-  async function updatePassword(event: FormEvent) {
-    event.preventDefault();
-    if (!supabase || password.length < 8) return;
-    setBusy(true); setNotice('');
-    const { error } = await supabase.auth.updateUser({ password });
-    if (error) setNotice(error.message);
-    else { setPasswordRecovery(false); setPassword(''); setNotice('Password updated.'); }
     setBusy(false);
   }
 
@@ -265,11 +241,6 @@ export default function App() {
     window.setTimeout(() => setNotice(''), 2600);
   }
 
-  if (passwordRecovery) return <main className="app-shell">
-    <header className="topbar"><a className="wordmark" href="/"><span>ask</span><span className="wordmark-any">any</span></a></header>
-    <div className="recovery-wrap"><section className="signin-panel recovery-panel"><div className="panel-heading"><span className="panel-index">ACCOUNT / PASSWORD RESET</span></div><h2>Choose a new password</h2><p>Set a password for your askany account.</p><form onSubmit={updatePassword} className="signin-form"><label htmlFor="new-password">New password</label><input id="new-password" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required /><button className="button button-primary button-wide" disabled={busy || password.length < 8}>{busy ? <LoaderCircle className="spin" size={17} /> : 'Update password'}</button></form>{notice && <p className="form-notice">{notice}</p>}</section></div>
-  </main>;
-
   if (publicRoute) return <main className={`public-page theme-${publicBox?.theme ?? 'midnight'}`}>
     <a className="wordmark public-brand" href="/"><span>ask</span><span className="wordmark-any">any</span></a>
     <div className="public-wrap">{loading ? <div className="center-state"><LoaderCircle className="spin" /> Loading question box</div> : publicBox ? <section className="public-card">
@@ -292,7 +263,6 @@ export default function App() {
       <section className="signin-panel"><div className="panel-heading"><span className="panel-index">01 / ACCOUNT</span><Sparkles size={18} /></div><h2>{authMode === 'signin' ? 'Sign in to your box' : 'Create your box'}</h2><p>{authMode === 'signin' ? 'Enter your email and password to continue.' : 'Create an account with your email and a password.'}</p>
         <div className="auth-modes" role="group" aria-label="Account mode"><button type="button" className={authMode === 'signin' ? 'auth-mode selected' : 'auth-mode'} aria-pressed={authMode === 'signin'} onClick={() => { setAuthMode('signin'); setNotice(''); }}>Sign in</button><button type="button" className={authMode === 'signup' ? 'auth-mode selected' : 'auth-mode'} aria-pressed={authMode === 'signup'} onClick={() => { setAuthMode('signup'); setNotice(''); }}>Create account</button></div>
         <form onSubmit={handleAuth} className="signin-form"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required /><label htmlFor="password">Password</label><input id="password" type="password" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={8} placeholder="At least 8 characters" value={password} onChange={(event) => setPassword(event.target.value)} required /><button className="button button-primary button-wide" disabled={busy || password.length < 8}>{busy ? <LoaderCircle className="spin" size={17} /> : authMode === 'signup' ? <>Create account <ChevronRight size={17} /></> : <>Sign in <ChevronRight size={17} /></>}</button></form>
-        {authMode === 'signin' && <button className="text-button forgot-password" type="button" disabled={busy} onClick={() => void requestPasswordReset()}>Forgot password?</button>}
         {notice && <p className="form-notice">{notice}</p>}{!supabase && <div className="demo-hint"><i className="demo-dot" /> Demo mode <span>Sign-in data stays on this device.</span></div>}
         <div className="panel-bottom"><span>OWNER-ONLY INBOX</span><span>✳</span><span>PUBLIC SHARE LINK</span></div>
       </section><div className="welcome-footnote"><span>01</span> Create a box. Share its link. Read the questions.</div><div className="decor-orbit" aria-hidden="true">?</div>
