@@ -5,7 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Clipboard, House, Inbox, LoaderCircle, LockKeyhole, LogOut, MessageCircleQuestion, Plus, Send, Sparkles } from 'lucide-react';
 
 type PublicTheme = 'midnight' | 'pine' | 'daylight' | 'blush';
-type Box = { id: string; title: string; slug: string; created_at: string; theme: PublicTheme };
+type Box = { id: string; title: string; slug: string; created_at: string; theme: PublicTheme; username: string };
 type Question = { id: string; box_id: string; body: string; created_at: string };
 type DemoStore = { boxes: Box[]; questions: Question[] };
 const THEMES: { id: PublicTheme; name: string; mode: 'DARK' | 'LIGHT' }[] = [
@@ -25,7 +25,7 @@ const supabase = VITE_SUPABASE_URL && VITE_SUPABASE_ANON_KEY
 function readStore(): DemoStore {
   try {
     const stored = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{"boxes":[],"questions":[]}') as DemoStore;
-    return { ...stored, boxes: stored.boxes.map((box) => ({ ...box, theme: box.theme ?? 'midnight' })) };
+    return { ...stored, boxes: stored.boxes.map((box) => ({ ...box, theme: box.theme ?? 'midnight', username: box.username ?? '' })) };
   }
   catch { return { boxes: [], questions: [] }; }
 }
@@ -46,6 +46,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [title, setTitle] = useState('Ask me anything');
+  const [username, setUsername] = useState('');
   const [question, setQuestion] = useState('');
   const [notice, setNotice] = useState('');
   const [sent, setSent] = useState(false);
@@ -54,6 +55,8 @@ export default function App() {
   const activeBox = boxes.find((box) => box.id === selectedId) ?? boxes[0];
   const activeQuestions = questions.filter((item) => item.box_id === activeBox?.id);
   const publicUrl = activeBox ? `${window.location.origin}/box/${activeBox.slug}` : '';
+
+  useEffect(() => setUsername(activeBox?.username ?? ''), [activeBox?.id, activeBox?.username]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -72,7 +75,7 @@ export default function App() {
       if (supabase) {
         const { data } = await supabase.rpc('get_public_question_box', { p_slug: match[1] });
         const result = Array.isArray(data) ? data[0] : data;
-        if (!cancelled && result) setPublicBox({ ...result, created_at: '', theme: result.theme ?? 'midnight' } as Box);
+        if (!cancelled && result) setPublicBox({ ...result, created_at: '', theme: result.theme ?? 'midnight', username: result.username ?? '' } as Box);
       } else {
         const result = readStore().boxes.find((box) => box.slug === match[1]);
         if (!cancelled && result) setPublicBox(result);
@@ -89,7 +92,7 @@ export default function App() {
     const loadInbox = async () => {
       setLoading(true);
       if (supabase && session?.user.id) {
-        const { data, error } = await supabase.from('question_boxes').select('id,title,slug,created_at,theme').eq('user_id', session.user.id).order('created_at', { ascending: false });
+        const { data, error } = await supabase.from('question_boxes').select('id,title,slug,created_at,theme,username').eq('user_id', session.user.id).order('created_at', { ascending: false });
         if (!cancelled && !error) {
           const ownBoxes = (data ?? []) as Box[];
           setBoxes(ownBoxes);
@@ -137,11 +140,11 @@ export default function App() {
     setBusy(true);
     const slug = `${slugPart(ownerEmail)}-${Math.random().toString(36).slice(2, 8)}`;
     if (supabase && session?.user.id) {
-      const { data, error } = await supabase.from('question_boxes').insert({ user_id: session.user.id, title: title.trim(), slug, theme: 'midnight' }).select('id,title,slug,created_at,theme').single();
+      const { data, error } = await supabase.from('question_boxes').insert({ user_id: session.user.id, title: title.trim(), slug, theme: 'midnight', username: '' }).select('id,title,slug,created_at,theme,username').single();
       if (error) setNotice(error.message);
       else if (data) { setBoxes((current) => [data as Box, ...current]); setSelectedId(data.id); }
     } else {
-      const created: Box = { id: crypto.randomUUID(), title: title.trim(), slug, created_at: new Date().toISOString(), theme: 'midnight' };
+      const created: Box = { id: crypto.randomUUID(), title: title.trim(), slug, created_at: new Date().toISOString(), theme: 'midnight', username: '' };
       const store = readStore(); store.boxes.unshift(created); writeStore(store);
       setBoxes((current) => [created, ...current]); setSelectedId(created.id);
     }
@@ -185,6 +188,38 @@ export default function App() {
     setBusy(false);
   }
 
+  async function saveUsername(event: FormEvent) {
+    event.preventDefault();
+    if (!activeBox) return;
+    const nextUsername = username.trim().replace(/^@/, '');
+    if (nextUsername && !/^[A-Za-z0-9_.-]{2,24}$/.test(nextUsername)) {
+      setNotice('Use 2–24 letters, numbers, dots, underscores, or hyphens.');
+      return;
+    }
+    setBusy(true); setNotice('');
+    if (supabase && session?.user.id) {
+      const { error } = await supabase.from('question_boxes').update({ username: nextUsername }).eq('id', activeBox.id);
+      if (error) {
+        setNotice(error.message);
+        setBusy(false);
+        return;
+      }
+    } else {
+      const store = readStore();
+      const box = store.boxes.find((item) => item.id === activeBox.id);
+      if (!box) {
+        setNotice('Question box not found.');
+        setBusy(false);
+        return;
+      }
+      box.username = nextUsername;
+      writeStore(store);
+    }
+    setBoxes((current) => current.map((box) => box.id === activeBox.id ? { ...box, username: nextUsername } : box));
+    setNotice(nextUsername ? 'Public username saved.' : 'Public username removed.');
+    setBusy(false);
+  }
+
   async function signOut() {
     if (supabase) {
       await supabase.auth.signOut();
@@ -203,7 +238,7 @@ export default function App() {
     <a className="wordmark public-brand" href="/"><span>ask</span><span className="wordmark-any">any</span></a>
     <div className="public-wrap">{loading ? <div className="center-state"><LoaderCircle className="spin" /> Loading question box</div> : publicBox ? <section className="public-card">
       <span className="eyebrow"><i className="live-dot" /> anonymous question box</span>
-      <h1>{publicBox.title}</h1><p className="public-intro">Your question is anonymous. Only the box owner can read it.</p>
+      <h1>{publicBox.title}</h1>{publicBox.username && <p className="creator-handle">from <strong>@{publicBox.username}</strong></p>}<p className="public-intro">Your question is anonymous. Only the box owner can read it.</p>
       {sent ? <div className="sent-state"><span className="sent-icon"><Check size={23} /></span><h2>Question sent.</h2><p>Your question was sent anonymously.</p><button className="text-button" onClick={() => { setSent(false); setNotice(''); }}>Send another <ArrowUpRight size={15} /></button></div> : <form onSubmit={submitQuestion} className="question-form">
         <label htmlFor="question">Your question</label><textarea id="question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="What have you always wanted to ask?" maxLength={1000} required rows={5} />
         <div className="form-foot"><span>{question.length}/1000</span><button className="button button-primary" disabled={busy || !question.trim()}>{busy ? <LoaderCircle className="spin" size={17} /> : <Send size={16} />} Send anonymously</button></div>
@@ -245,6 +280,7 @@ export default function App() {
         <aside className="home-side">
           <section className="create-panel"><div className="section-title"><div><span className="section-number">02</span><h2>Make a box</h2></div><Plus size={19} /></div><p>Give your box a name. Keep it simple, or make it yours.</p><form onSubmit={createBox} className="create-form"><label htmlFor="box-title">Box name</label><input id="box-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={60} required /><button className="button button-primary button-wide" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17} /> : <>Create question box <ArrowUpRight size={16} /></>}</button></form></section>
           <section className="theme-panel"><div className="section-title"><div><span className="section-number">03</span><h2>Link theme</h2></div></div><p>Choose how your public question page looks.</p><div className="theme-options" role="group" aria-label="Public question page theme">{THEMES.map((theme) => <button type="button" key={theme.id} className={`theme-option ${activeBox?.theme === theme.id ? 'selected' : ''}`} aria-pressed={activeBox?.theme === theme.id} disabled={!activeBox || busy} onClick={() => void updateTheme(theme.id)}><span className={`theme-swatch swatch-${theme.id}`}><i /><i /></span><span className="theme-option-label"><strong>{theme.name}</strong><small>{theme.mode}</small></span>{activeBox?.theme === theme.id && <Check size={14} />}</button>)}</div>{!activeBox && <p className="theme-hint">Create a box to choose its theme.</p>}</section>
+          <section className="username-panel"><div className="section-title"><div><span className="section-number">04</span><h2>Public username</h2></div></div><p>This appears on your shared page. Question senders stay anonymous.</p><form className="username-form" onSubmit={saveUsername}><label htmlFor="box-username">Display username</label><div className="username-control"><span aria-hidden="true">@</span><input id="box-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="yourname" maxLength={25} pattern="@?[A-Za-z0-9_.\-]{2,24}" autoComplete="username" title="Use 2–24 letters, numbers, dots, underscores, or hyphens. You can include @." /></div><button className="button button-secondary button-wide" disabled={!activeBox || busy || username.trim().replace(/^@/, '') === (activeBox?.username ?? '')}>{busy ? <LoaderCircle className="spin" size={16} /> : 'Save username'}</button></form></section>
           <div className="privacy-panel"><LockKeyhole size={18} /><div><h3>Private inbox</h3><p>Only you can read messages sent to your box. Visitors can submit questions, but can't see replies.</p></div></div>
         </aside>
       </div> : <div className="inbox-layout">
