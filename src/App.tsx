@@ -76,7 +76,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>(() => new URLSearchParams(window.location.search).get('mode') === 'signup' ? 'signup' : 'signin');
   const [title, setTitle] = useState('Ask me anything');
   const [username, setUsername] = useState('');
   const [logoPath, setLogoPath] = useState('');
@@ -417,9 +417,9 @@ export default function App() {
         <div className="form-foot"><span>{question.length}/1000</span><button className="button button-primary" disabled={busy || !question.trim()}>{busy ? <LoaderCircle className="spin" size={17} /> : <Send size={16} />} Send anonymously</button></div>
         {notice && <p className="form-notice">{notice}</p>}
       </form>}
-      <div className="privacy-note"><span>✳</span> No account is needed to send a question.</div>
+      <div className="privacy-note"><span className="privacy-note-copy"><span>✳</span> No account is needed to send a question.</span><a className="public-create-link" href="/?mode=signup">Create your own box <ArrowUpRight size={14} /></a></div>
     </section> : <section className="not-found"><span className="not-found-icon"><MessageCircleQuestion /></span><h1>This box isn't here.</h1><p>The link may be old or the box may have been removed.</p><a className="button button-secondary" href="/">Create your own box <ArrowUpRight size={16} /></a></section>}</div>
-    <footer className="public-footer">Questions are delivered to the box owner. <a href="/">Create your own box <ArrowUpRight size={13} /></a></footer>
+    {!publicBox && <footer className="public-footer">Questions are delivered to the box owner.</footer>}
   </main>;
 
   return <main className="app-shell">
