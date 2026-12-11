@@ -405,7 +405,7 @@ export default function App() {
     <a className="wordmark public-brand" href="/"><span>ask</span><span className="wordmark-any">any</span></a>
     <div className="public-wrap">{loading ? <div className="center-state"><LoaderCircle className="spin" /> Loading question box</div> : publicBox ? <section className="public-card">
       <span className="eyebrow"><i className="live-dot" /> anonymous question box</span>
-      {publicBox.logoUrl && <img className="public-owner-logo" src={publicBox.logoUrl} alt="" />}
+      {publicBox.logoUrl ? <img className="public-owner-logo" src={publicBox.logoUrl} alt="" /> : <div className="public-owner-fallback" role="img" aria-label="askany"><span>ask</span><strong>any</strong></div>}
       <h1>{publicBox.title}</h1>{publicBox.username && <p className="creator-handle">from <strong>@{publicBox.username}</strong></p>}<p className="public-intro">Your question is anonymous. Only the box owner can read it.</p>
       {sent ? <div className="sent-state"><span className="sent-icon"><Check size={23} /></span><h2>Question sent.</h2><p>Your question was sent anonymously.</p><button className="text-button" onClick={() => { setSent(false); setNotice(''); }}>Send another <ArrowUpRight size={15} /></button></div> : <form onSubmit={submitQuestion} className="question-form">
         <label htmlFor="question">Your question</label><textarea id="question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="What have you always wanted to ask?" maxLength={1000} required rows={5} />

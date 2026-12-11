@@ -108,6 +108,8 @@
 .brand-logo-upload input{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}
 .brand-logo-remove{width:32px;height:32px;flex:0 0 auto;border-radius:3px;color:#aab1a5}
 .public-owner-logo{display:block;width:48px;height:48px;margin:17px 0 0;border:1px solid var(--public-border);border-radius:50%;object-fit:cover}
+.public-owner-fallback{display:flex;align-items:center;margin-top:17px;color:var(--public-text);font:700 20px var(--display)}
+.public-owner-fallback strong{margin-left:2px;color:var(--lime);font-style:italic;font-weight:600}
 .creator-username-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;min-width:0}
 .creator-username-form .username-control input{height:34px;font-size:11px}
 .creator-username-form .username-control>span{padding-left:9px;font-size:11px}
