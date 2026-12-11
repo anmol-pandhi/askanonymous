@@ -45,6 +45,9 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [title, setTitle] = useState('Ask me anything');
   const [username, setUsername] = useState('');
   const [question, setQuestion] = useState('');
@@ -61,7 +64,10 @@ export default function App() {
   useEffect(() => {
     if (!supabase) return;
     void supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, current) => setSession(current));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, current) => {
+      setSession(current);
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+    });
     return () => subscription.unsubscribe();
   }, []);
 
@@ -118,19 +124,44 @@ export default function App() {
     return () => { cancelled = true; };
   }, [ownerEmail, session, publicRoute]);
 
-  async function signIn(event: FormEvent) {
+  async function handleAuth(event: FormEvent) {
     event.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) return;
+    if (!cleanEmail || !password) return;
     setBusy(true); setNotice('');
     if (supabase) {
-      const { error } = await supabase.auth.signInWithOtp({ email: cleanEmail, options: { emailRedirectTo: window.location.origin } });
-      setNotice(error ? error.message : 'Check your email for your sign-in link.');
+      if (authMode === 'signup') {
+        const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password });
+        setNotice(error ? error.message : data.session ? 'Account created.' : 'Account created. Check your email to confirm it.');
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+        setNotice(error ? error.message : 'Signed in.');
+      }
     } else {
       localStorage.setItem(OWNER_KEY, cleanEmail);
       setDemoOwner(cleanEmail);
-      setNotice('');
+      setNotice('Demo access is stored only on this device.');
     }
+    setBusy(false);
+  }
+
+  async function requestPasswordReset() {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) { setNotice('Enter your email first.'); return; }
+    if (!supabase) { setNotice('Password reset is available after Supabase is connected.'); return; }
+    setBusy(true); setNotice('');
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo: window.location.origin });
+    setNotice(error ? error.message : 'If an account exists, a password reset email is on its way.');
+    setBusy(false);
+  }
+
+  async function updatePassword(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || password.length < 8) return;
+    setBusy(true); setNotice('');
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) setNotice(error.message);
+    else { setPasswordRecovery(false); setPassword(''); setNotice('Password updated.'); }
     setBusy(false);
   }
 
@@ -234,6 +265,11 @@ export default function App() {
     window.setTimeout(() => setNotice(''), 2600);
   }
 
+  if (passwordRecovery) return <main className="app-shell">
+    <header className="topbar"><a className="wordmark" href="/"><span>ask</span><span className="wordmark-any">any</span></a></header>
+    <div className="recovery-wrap"><section className="signin-panel recovery-panel"><div className="panel-heading"><span className="panel-index">ACCOUNT / PASSWORD RESET</span></div><h2>Choose a new password</h2><p>Set a password for your askany account.</p><form onSubmit={updatePassword} className="signin-form"><label htmlFor="new-password">New password</label><input id="new-password" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required /><button className="button button-primary button-wide" disabled={busy || password.length < 8}>{busy ? <LoaderCircle className="spin" size={17} /> : 'Update password'}</button></form>{notice && <p className="form-notice">{notice}</p>}</section></div>
+  </main>;
+
   if (publicRoute) return <main className={`public-page theme-${publicBox?.theme ?? 'midnight'}`}>
     <a className="wordmark public-brand" href="/"><span>ask</span><span className="wordmark-any">any</span></a>
     <div className="public-wrap">{loading ? <div className="center-state"><LoaderCircle className="spin" /> Loading question box</div> : publicBox ? <section className="public-card">
@@ -252,10 +288,12 @@ export default function App() {
   return <main className="app-shell">
     <header className="topbar"><a className="wordmark" href="/"><span>ask</span><span className="wordmark-any">any</span></a><div className="topbar-right"><span className="topbar-caption">ANONYMOUS QUESTION BOX</span>{ownerEmail && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={signOut}><LogOut size={17} /></button>}</div></header>
     {!ownerEmail ? <div className="welcome-layout">
-      <section className="welcome-copy"><div className="eyebrow"><i className="live-dot" /> NO ACCOUNT NEEDED TO SEND</div><h1>Anonymous<br /><span className="accent-word">question box.</span></h1><p className="welcome-description">Create a box and share its link. Visitors can send questions without signing in; only you can read the inbox.</p><div className="welcome-aside"><ArrowDownLeft size={17} /><span>Email sign-in link.<br />No password required.</span></div></section>
-      <section className="signin-panel"><div className="panel-heading"><span className="panel-index">01 / SIGN IN</span><Sparkles size={18} /></div><h2>Create your box</h2><p>Sign in or create an account with a one-time email link.</p>
-        <form onSubmit={signIn} className="signin-form"><label htmlFor="email">Your email</label><input id="email" type="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required /><button className="button button-primary button-wide" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17} /> : <>Continue with email <ChevronRight size={17} /></>}</button></form>
-        {notice && <p className="form-notice">{notice}</p>}{!supabase && <div className="demo-hint"><i className="demo-dot" /> Demo mode <span>Connect Supabase to enable email sign-in.</span></div>}
+      <section className="welcome-copy"><div className="eyebrow"><i className="live-dot" /> NO ACCOUNT NEEDED TO SEND</div><h1>Anonymous<br /><span className="accent-word">question box.</span></h1><p className="welcome-description">Create a box and share its link. Visitors can send questions without signing in; only you can read the inbox.</p><div className="welcome-aside"><ArrowDownLeft size={17} /><span>Sign in with email and password.<br />No password for question senders.</span></div></section>
+      <section className="signin-panel"><div className="panel-heading"><span className="panel-index">01 / ACCOUNT</span><Sparkles size={18} /></div><h2>{authMode === 'signin' ? 'Sign in to your box' : 'Create your box'}</h2><p>{authMode === 'signin' ? 'Enter your email and password to continue.' : 'Create an account with your email and a password.'}</p>
+        <div className="auth-modes" role="group" aria-label="Account mode"><button type="button" className={authMode === 'signin' ? 'auth-mode selected' : 'auth-mode'} aria-pressed={authMode === 'signin'} onClick={() => { setAuthMode('signin'); setNotice(''); }}>Sign in</button><button type="button" className={authMode === 'signup' ? 'auth-mode selected' : 'auth-mode'} aria-pressed={authMode === 'signup'} onClick={() => { setAuthMode('signup'); setNotice(''); }}>Create account</button></div>
+        <form onSubmit={handleAuth} className="signin-form"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required /><label htmlFor="password">Password</label><input id="password" type="password" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={8} placeholder="At least 8 characters" value={password} onChange={(event) => setPassword(event.target.value)} required /><button className="button button-primary button-wide" disabled={busy || password.length < 8}>{busy ? <LoaderCircle className="spin" size={17} /> : authMode === 'signup' ? <>Create account <ChevronRight size={17} /></> : <>Sign in <ChevronRight size={17} /></>}</button></form>
+        {authMode === 'signin' && <button className="text-button forgot-password" type="button" disabled={busy} onClick={() => void requestPasswordReset()}>Forgot password?</button>}
+        {notice && <p className="form-notice">{notice}</p>}{!supabase && <div className="demo-hint"><i className="demo-dot" /> Demo mode <span>Sign-in data stays on this device.</span></div>}
         <div className="panel-bottom"><span>OWNER-ONLY INBOX</span><span>✳</span><span>PUBLIC SHARE LINK</span></div>
       </section><div className="welcome-footnote"><span>01</span> Create a box. Share its link. Read the questions.</div><div className="decor-orbit" aria-hidden="true">?</div>
     </div> : <div className="dashboard">
@@ -278,10 +316,9 @@ export default function App() {
           </> : <div className="empty-inbox first-box"><span className="empty-icon"><MessageCircleQuestion size={22} /></span><h3>Your inbox is waiting.</h3><p>Create a question box here, then share its link.</p></div>}
         </section>
         <aside className="home-side">
-          <section className="create-panel"><div className="section-title"><div><span className="section-number">02</span><h2>Make a box</h2></div><Plus size={19} /></div><p>Give your box a name. Keep it simple, or make it yours.</p><form onSubmit={createBox} className="create-form"><label htmlFor="box-title">Box name</label><input id="box-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={60} required /><button className="button button-primary button-wide" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17} /> : <>Create question box <ArrowUpRight size={16} /></>}</button></form></section>
-          <section className="theme-panel"><div className="section-title"><div><span className="section-number">03</span><h2>Link theme</h2></div></div><p>Choose how your public question page looks.</p><div className="theme-options" role="group" aria-label="Public question page theme">{THEMES.map((theme) => <button type="button" key={theme.id} className={`theme-option ${activeBox?.theme === theme.id ? 'selected' : ''}`} aria-pressed={activeBox?.theme === theme.id} disabled={!activeBox || busy} onClick={() => void updateTheme(theme.id)}><span className={`theme-swatch swatch-${theme.id}`}><i /><i /></span><span className="theme-option-label"><strong>{theme.name}</strong><small>{theme.mode}</small></span>{activeBox?.theme === theme.id && <Check size={14} />}</button>)}</div>{!activeBox && <p className="theme-hint">Create a box to choose its theme.</p>}</section>
-          <section className="username-panel"><div className="section-title"><div><span className="section-number">04</span><h2>Public username</h2></div></div><p>This appears on your shared page. Question senders stay anonymous.</p><form className="username-form" onSubmit={saveUsername}><label htmlFor="box-username">Display username</label><div className="username-control"><span aria-hidden="true">@</span><input id="box-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="yourname" maxLength={25} pattern="@?[A-Za-z0-9_.\-]{2,24}" autoComplete="username" title="Use 2–24 letters, numbers, dots, underscores, or hyphens. You can include @." /></div><button className="button button-secondary button-wide" disabled={!activeBox || busy || username.trim().replace(/^@/, '') === (activeBox?.username ?? '')}>{busy ? <LoaderCircle className="spin" size={16} /> : 'Save username'}</button></form></section>
-          <div className="privacy-panel"><LockKeyhole size={18} /><div><h3>Private inbox</h3><p>Only you can read messages sent to your box. Visitors can submit questions, but can't see replies.</p></div></div>
+          <section className="create-panel"><div className="section-title"><div><span className="section-number">02</span><h2>Make a box</h2></div><Plus size={19} /></div><p>Name a new question box.</p><form onSubmit={createBox} className="create-form"><label htmlFor="box-title">Box name</label><input id="box-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={60} required /><button className="button button-primary button-wide" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17} /> : <>Create question box <ArrowUpRight size={16} /></>}</button></form></section>
+          <section className="theme-panel"><div className="section-title"><div><span className="section-number">03</span><h2>Link theme</h2></div></div><p>Choose a look for your public page.</p><div className="theme-options" role="group" aria-label="Public question page theme">{THEMES.map((theme) => <button type="button" key={theme.id} className={`theme-option ${activeBox?.theme === theme.id ? 'selected' : ''}`} aria-pressed={activeBox?.theme === theme.id} disabled={!activeBox || busy} onClick={() => void updateTheme(theme.id)}><span className={`theme-swatch swatch-${theme.id}`}><i /><i /></span><span className="theme-option-label"><strong>{theme.name}</strong><small>{theme.mode}</small></span>{activeBox?.theme === theme.id && <Check size={14} />}</button>)}</div>{!activeBox && <p className="theme-hint">Create a box to choose its theme.</p>}</section>
+          <section className="username-panel"><div className="section-title"><div><span className="section-number">04</span><h2>Public username</h2></div></div><p>Shown on your page. Questions stay anonymous.</p><form className="username-form" onSubmit={saveUsername}><label htmlFor="box-username">Display username</label><div className="username-control"><span aria-hidden="true">@</span><input id="box-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="yourname" maxLength={25} pattern="@?[A-Za-z0-9_.\-]{2,24}" autoComplete="username" title="Use 2–24 letters, numbers, dots, underscores, or hyphens. You can include @." /></div><button className="button button-secondary button-wide" disabled={!activeBox || busy || username.trim().replace(/^@/, '') === (activeBox?.username ?? '')}>{busy ? <LoaderCircle className="spin" size={16} /> : 'Save username'}</button></form></section>
         </aside>
       </div> : <div className="inbox-layout">
         <section className="inbox-section">
