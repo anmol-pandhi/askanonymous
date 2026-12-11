@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Clipboard, House, Inbox, LoaderCircle, LockKeyhole, LogOut, MessageCircleQuestion, Plus, Send, Sparkles } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Clipboard, House, Inbox, LoaderCircle, LockKeyhole, LogOut, MessageCircleQuestion, Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 
 type PublicTheme = 'midnight' | 'pine' | 'daylight' | 'blush';
 type Box = { id: string; title: string; slug: string; created_at: string; theme: PublicTheme; username: string };
@@ -39,6 +39,7 @@ export default function App() {
   const [boxes, setBoxes] = useState<Box[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [selectedId, setSelectedId] = useState('');
+  const [boxToDelete, setBoxToDelete] = useState<Box | null>(null);
   const [dashboardTab, setDashboardTab] = useState<'home' | 'inbox'>('home');
   const [publicBox, setPublicBox] = useState<Box | null>(null);
   const [publicRoute, setPublicRoute] = useState(false);
@@ -59,6 +60,15 @@ export default function App() {
   const publicUrl = activeBox ? `${window.location.origin}/box/${activeBox.slug}` : '';
 
   useEffect(() => setUsername(activeBox?.username ?? ''), [activeBox?.id, activeBox?.username]);
+
+  useEffect(() => {
+    if (!boxToDelete) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) setBoxToDelete(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [boxToDelete, busy]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -156,6 +166,32 @@ export default function App() {
       setBoxes((current) => [created, ...current]); setSelectedId(created.id);
     }
     setTitle('Ask me anything'); setBusy(false);
+  }
+
+  async function deleteBox() {
+    if (!boxToDelete || busy) return;
+    const deletedId = boxToDelete.id;
+    setBusy(true); setNotice('');
+    if (supabase && session?.user.id) {
+      const { error } = await supabase.from('question_boxes').delete().eq('id', deletedId);
+      if (error) {
+        setNotice(error.message);
+        setBusy(false);
+        return;
+      }
+    } else {
+      const store = readStore();
+      store.boxes = store.boxes.filter((box) => box.id !== deletedId);
+      store.questions = store.questions.filter((question) => question.box_id !== deletedId);
+      writeStore(store);
+    }
+    const remainingBoxes = boxes.filter((box) => box.id !== deletedId);
+    setBoxes(remainingBoxes);
+    setQuestions((current) => current.filter((question) => question.box_id !== deletedId));
+    if (selectedId === deletedId) setSelectedId(remainingBoxes[0]?.id ?? '');
+    setBoxToDelete(null);
+    setNotice('Question box deleted.');
+    setBusy(false);
   }
 
   async function submitQuestion(event: FormEvent) {
@@ -278,9 +314,10 @@ export default function App() {
           {activeBox ? <>
             <article className="home-box-card">
               <div className="inbox-box-title"><div className="inbox-symbol"><MessageCircleQuestion size={20} /></div><div><h3>{activeBox.title}</h3><span>Created {dateLabel(activeBox.created_at)}</span></div><span className="box-live"><i className="live-dot" /> LIVE</span></div>
+              <div className="creator-setting"><div className="creator-setting-copy"><strong>Public username</strong><span>Shown on your page. Questions stay anonymous.</span></div><form className="creator-username-form" onSubmit={saveUsername}><div className="username-control"><span aria-hidden="true">@</span><input id="box-username" aria-label="Public username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="yourname" maxLength={25} pattern="@?[A-Za-z0-9_.\-]{2,24}" autoComplete="username" title="Use 2–24 letters, numbers, dots, underscores, or hyphens. You can include @." /></div><button className="button button-secondary" disabled={busy || username.trim().replace(/^@/, '') === (activeBox.username ?? '')}>{busy ? <LoaderCircle className="spin" size={16} /> : 'Save'}</button></form></div>
               <p className="home-box-copy">Share this link to receive anonymous questions in your private inbox.</p>
               <div className="share-link"><span>{publicUrl.replace(/^https?:\/\//, '')}</span><button className="icon-button copy-button" aria-label="Copy question box link" title="Copy link" onClick={copyLink}><Clipboard size={16} /></button></div>
-              <div className="home-box-actions"><button className="button button-primary" onClick={copyLink}><Clipboard size={16} /> Copy link</button><a className="button button-secondary" href={`/box/${activeBox.slug}`} target="_blank" rel="noreferrer">Preview public box <ArrowUpRight size={14} /></a></div>
+              <div className="home-box-actions"><button className="button button-primary" onClick={copyLink}><Clipboard size={16} /> Copy link</button><a className="button button-secondary" href={`/box/${activeBox.slug}`} target="_blank" rel="noreferrer">Preview public box <ArrowUpRight size={14} /></a><button type="button" className="icon-button delete-box-action" aria-label={`Delete ${activeBox.title} question box`} title="Delete question box" onClick={() => setBoxToDelete(activeBox)}><Trash2 size={16} /></button></div>
             </article>
             {boxes.length > 1 && <div className="other-boxes"><span className="panel-index">YOUR BOXES</span>{boxes.map((box) => <button key={box.id} className={`box-switch ${box.id === activeBox.id ? 'selected' : ''}`} onClick={() => setSelectedId(box.id)}><span>{box.title}</span><ChevronRight size={15} /></button>)}</div>}
           </> : <div className="empty-inbox first-box"><span className="empty-icon"><MessageCircleQuestion size={22} /></span><h3>Your inbox is waiting.</h3><p>Create a question box here, then share its link.</p></div>}
@@ -288,7 +325,6 @@ export default function App() {
         <aside className="home-side">
           <section className="create-panel"><div className="section-title"><div><span className="section-number">02</span><h2>Make a box</h2></div><Plus size={19} /></div><p>Name a new question box.</p><form onSubmit={createBox} className="create-form"><label htmlFor="box-title">Box name</label><input id="box-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={60} required /><button className="button button-primary button-wide" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17} /> : <>Create question box <ArrowUpRight size={16} /></>}</button></form></section>
           <section className="theme-panel"><div className="section-title"><div><span className="section-number">03</span><h2>Link theme</h2></div></div><p>Choose a look for your public page.</p><div className="theme-options" role="group" aria-label="Public question page theme">{THEMES.map((theme) => <button type="button" key={theme.id} className={`theme-option ${activeBox?.theme === theme.id ? 'selected' : ''}`} aria-pressed={activeBox?.theme === theme.id} disabled={!activeBox || busy} onClick={() => void updateTheme(theme.id)}><span className={`theme-swatch swatch-${theme.id}`}><i /><i /></span><span className="theme-option-label"><strong>{theme.name}</strong><small>{theme.mode}</small></span>{activeBox?.theme === theme.id && <Check size={14} />}</button>)}</div>{!activeBox && <p className="theme-hint">Create a box to choose its theme.</p>}</section>
-          <section className="username-panel"><div className="section-title"><div><span className="section-number">04</span><h2>Public username</h2></div></div><p>Shown on your page. Questions stay anonymous.</p><form className="username-form" onSubmit={saveUsername}><label htmlFor="box-username">Display username</label><div className="username-control"><span aria-hidden="true">@</span><input id="box-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="yourname" maxLength={25} pattern="@?[A-Za-z0-9_.\-]{2,24}" autoComplete="username" title="Use 2–24 letters, numbers, dots, underscores, or hyphens. You can include @." /></div><button className="button button-secondary button-wide" disabled={!activeBox || busy || username.trim().replace(/^@/, '') === (activeBox?.username ?? '')}>{busy ? <LoaderCircle className="spin" size={16} /> : 'Save username'}</button></form></section>
         </aside>
       </div> : <div className="inbox-layout">
         <section className="inbox-section">
@@ -300,6 +336,7 @@ export default function App() {
       </div>}
       {notice && <div className="toast"><Check size={16} />{notice}<button onClick={() => setNotice('')} aria-label="Dismiss">×</button></div>}
       <footer className="dashboard-footer"><span>ASKANY / YOUR QUESTION BOX</span><span>OWNER-ONLY INBOX ✳</span></footer>
+      {boxToDelete && <div className="confirm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setBoxToDelete(null); }}><section className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-box-title" aria-describedby="delete-box-description"><span className="confirm-icon"><Trash2 size={19} /></span><h2 id="delete-box-title">Delete “{boxToDelete.title}”?</h2><p id="delete-box-description">This permanently deletes the box and all questions in it. Its public link will stop working.</p><div className="confirm-actions"><button type="button" className="button button-secondary" autoFocus disabled={busy} onClick={() => setBoxToDelete(null)}>Cancel</button><button type="button" className="button button-danger" disabled={busy} onClick={() => void deleteBox()}>{busy ? <LoaderCircle className="spin" size={16} /> : <Trash2 size={15} />} Delete box</button></div></section></div>}
     </div>}
   </main>;
 }

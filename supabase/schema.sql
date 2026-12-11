@@ -20,7 +20,7 @@ alter table public.questions enable row level security;
 
 grant usage on schema public to anon, authenticated;
 revoke all privileges on table public.question_boxes, public.questions from anon, public;
-grant select, insert, update on public.question_boxes to authenticated;
+grant select, insert, update, delete on public.question_boxes to authenticated;
 grant select on public.questions to authenticated;
 
 create policy "Owners can read their boxes"
@@ -35,6 +35,10 @@ create policy "Owners can update their boxes"
   on public.question_boxes for update to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+create policy "Owners can delete their boxes"
+  on public.question_boxes for delete to authenticated
+  using (auth.uid() = user_id);
 
 create policy "Owners can read questions in their boxes"
   on public.questions for select to authenticated

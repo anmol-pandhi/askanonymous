@@ -22,6 +22,8 @@
 .home-box-card .share-link{margin-top:13px}
 .home-box-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
 .home-box-actions .button{min-height:38px;font-size:11px}
+.delete-box-action{margin-left:auto;border-radius:3px;color:#c77b72}
+.delete-box-action:hover{border-color:#9c554d;color:#ffaba0;background:#2c1c19}
 .home-side{display:flex;flex-direction:column;gap:15px}
 .privacy-panel{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid #3b4632;color:var(--lime);background:#1b2019}
 .privacy-panel>svg{flex:0 0 auto;margin-top:1px}
@@ -44,6 +46,15 @@
 .question-sender{color:#cbd2c3;font-size:11px;font-weight:600}
 .question-item time{padding:0;color:#7f887b;font:9px var(--mono)}
 .question-item p{line-height:1.6}
+.confirm-overlay{position:fixed;z-index:20;inset:0;display:grid;place-items:center;padding:20px;background:#070907b8;backdrop-filter:blur(5px)}
+.confirm-dialog{width:min(100%,420px);padding:24px;border:1px solid #444b3e;background:linear-gradient(145deg,#20241f,#151815);box-shadow:0 24px 80px #0008;animation:rise-in .18s ease-out}
+.confirm-icon{display:grid;width:38px;height:38px;place-items:center;border:1px solid #75443e;border-radius:50%;color:#e18b7e;background:#2b1d1a}
+.confirm-dialog h2{margin:17px 0 8px;font:500 21px var(--display)}
+.confirm-dialog>p{margin:0;color:#a6aca1;font-size:12px;line-height:1.65}
+.confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:22px}
+.button-danger{color:#fff1ef;border-color:#a64e47;background:#9c403a}
+.button-danger:hover:not(:disabled){background:#b94f47}
+@media(max-width:440px){.confirm-dialog{padding:20px}.confirm-actions{flex-direction:column-reverse}.confirm-actions .button{width:100%}}
 @media(max-width:760px){.home-grid{grid-template-columns:1fr;gap:20px;padding-top:23px}.home-side{display:grid;grid-template-columns:1fr;gap:14px}.inbox-layout{padding-top:24px}.dashboard-tabs{margin-top:18px}.home-box-actions{align-items:stretch;flex-direction:column}}
 
 .theme-panel{padding:17px;border:1px solid #323830;background:linear-gradient(145deg,#191c19,#151815)}
@@ -82,16 +93,18 @@
 .public-page .sent-state p{color:var(--public-muted)}
 .public-page .sent-icon,.public-page .not-found-icon{border-color:var(--public-border);color:var(--lime);background:color-mix(in srgb,var(--lime) 12%,var(--public-surface))}
 @media(max-width:760px){.theme-panel{padding:15px}}
-.username-panel{padding:17px;border:1px solid #323830;background:linear-gradient(145deg,#191c19,#151815)}
-.username-panel .section-title{margin-bottom:10px}
-.username-panel>p{margin:0;color:#9da498;font-size:10px;line-height:1.55}
-.username-form{display:grid;gap:8px;margin-top:12px}
-.username-form label{color:#cbd0c7;font-size:11px}
 .username-control{display:flex;align-items:center;border:1px solid #373d35;background:#121512}
 .username-control:focus-within{border-color:#82985b;box-shadow:0 0 0 3px #c4f06a14}
 .username-control>span{padding-left:12px;color:#92998d;font:13px var(--mono)}
 .username-control input{height:40px;border:0;background:transparent;box-shadow:none;font-size:12px}
-.username-form .button{min-height:38px;margin-top:2px;font-size:11px}
+.creator-setting{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);align-items:center;gap:12px;margin-top:11px;padding:11px 0;border-top:1px solid #2b302a;border-bottom:1px solid #2b302a}
+.creator-setting-copy{display:grid;gap:4px}
+.creator-setting-copy strong{color:#dfe4d9;font-size:11px;font-weight:600}
+.creator-setting-copy span{color:#90988b;font-size:9px;line-height:1.4}
+.creator-username-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;min-width:0}
+.creator-username-form .username-control input{height:34px;font-size:11px}
+.creator-username-form .username-control>span{padding-left:9px;font-size:11px}
+.creator-username-form .button{min-height:34px;margin:0;padding:0 12px;font-size:10px}
 .creator-handle{margin:8px 0 0;color:var(--public-muted);font-size:12px}
 .creator-handle strong{margin-left:3px;color:var(--lime);font-weight:600}
 .auth-modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:22px;padding:4px;border:1px solid #343a32;background:#121512}
@@ -108,9 +121,9 @@
 	.home-side .create-form label{grid-column:1/-1;margin-bottom:-2px}
 	.home-side .create-form input{height:36px;min-width:0}
 	.home-side .create-form .button{width:auto;min-width:154px;min-height:36px;margin:0;padding:0 10px;font-size:10px;white-space:nowrap}
-	.home-side .theme-panel,.home-side .username-panel{min-width:0;padding:12px}
-	.home-side .theme-panel .section-title,.home-side .username-panel .section-title{margin-bottom:6px}
-	.home-side .theme-panel>p,.home-side .username-panel>p{font-size:9px;line-height:1.35}
+	.home-side .theme-panel{min-width:0;padding:12px}
+	.home-side .theme-panel .section-title{margin-bottom:6px}
+	.home-side .theme-panel>p{font-size:9px;line-height:1.35}
 	.home-side .theme-options{gap:5px;margin-top:8px}
 	.home-side .theme-option{grid-template-columns:27px minmax(0,1fr) 11px;gap:5px;padding:5px 4px}
 	.home-side .theme-swatch{width:26px;height:23px;padding:3px}
@@ -118,11 +131,6 @@
 	.home-side .theme-swatch i:last-child{width:11px}
 	.home-side .theme-option-label strong{font-size:9px}
 	.home-side .theme-option-label small{font-size:7px}
-	.home-side .username-form{gap:5px;margin-top:8px}
-	.home-side .username-form label{font-size:9px}
-	.home-side .username-control input{height:31px;font-size:10px}
-	.home-side .username-control>span{padding-left:8px;font-size:11px}
-	.home-side .username-form .button{min-height:30px;margin:0;padding:0 8px;font-size:9px}
 }
 @media(min-width:900px) and (max-height:820px){
 	.dashboard{padding-top:28px;padding-bottom:16px}
@@ -132,6 +140,7 @@
 	.home-grid{padding-top:15px}
 	.dashboard-footer{margin-top:14px;padding-top:10px}
 }
+	@media(max-width:760px){.creator-setting{grid-template-columns:1fr;gap:8px;margin-top:10px;padding:10px 0}.creator-username-form .username-control input{height:35px}.creator-username-form .button{min-height:35px}}
 .wordmark{gap:0;font-size:21px;font-weight:700;letter-spacing:-.025em}
 .wordmark-any{margin-left:2px;color:var(--lime);font-style:italic;font-weight:600}
 .public-page .wordmark{color:var(--public-text)}
