@@ -92,6 +92,10 @@ export default function App() {
   useEffect(() => setUsername(activeBox?.username ?? ''), [activeBox?.id, activeBox?.username]);
 
   useEffect(() => {
+    if (publicRoute && publicBox) document.title = `${publicBox.title} | askany`;
+  }, [publicRoute, publicBox?.title]);
+
+  useEffect(() => {
     if (publicRoute || !ownerEmail) return;
     let cancelled = false;
     if (supabase && session?.user.id) {
