@@ -3,7 +3,7 @@ create table public.question_boxes (
   user_id uuid not null references auth.users (id) on delete cascade,
   title text not null check (char_length(btrim(title)) between 1 and 60),
   slug text not null unique,
-  theme text not null default 'midnight' check (theme in ('midnight', 'pine', 'daylight', 'blush')),
+  theme text not null default 'midnight' check (theme in ('midnight', 'pine', 'daylight', 'blush', 'tide', 'prism')),
   username text not null default '' check (username = '' or username ~ '^[A-Za-z0-9_.-]{2,24}$'),
   created_at timestamptz not null default now()
 );

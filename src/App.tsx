@@ -4,15 +4,17 @@ import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Clipboard, House, ImagePlus, Inbox, LoaderCircle, LockKeyhole, LogOut, MessageCircleQuestion, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 
-type PublicTheme = 'midnight' | 'pine' | 'daylight' | 'blush';
+type PublicTheme = 'midnight' | 'pine' | 'daylight' | 'blush' | 'tide' | 'prism';
 type Box = { id: string; title: string; slug: string; created_at: string; theme: PublicTheme; username: string; logoUrl?: string; demoOwner?: string };
 type Question = { id: string; box_id: string; body: string; created_at: string };
 type DemoStore = { boxes: Box[]; questions: Question[]; logos?: Record<string, string> };
-const THEMES: { id: PublicTheme; name: string; mode: 'DARK' | 'LIGHT' }[] = [
+const THEMES: { id: PublicTheme; name: string; mode: 'DARK' | 'LIGHT'; motion?: boolean }[] = [
   { id: 'midnight', name: 'Midnight', mode: 'DARK' },
   { id: 'pine', name: 'Pine', mode: 'DARK' },
   { id: 'daylight', name: 'Daylight', mode: 'LIGHT' },
   { id: 'blush', name: 'Blush', mode: 'LIGHT' },
+  { id: 'tide', name: 'Tide', mode: 'LIGHT', motion: true },
+  { id: 'prism', name: 'Prism', mode: 'LIGHT', motion: true },
 ];
 
 const STORE_KEY = 'askany-demo-store';
@@ -453,7 +455,7 @@ export default function App() {
         </section>
         <aside className="home-side">
           <section className="create-panel"><div className="section-title"><div><span className="section-number">02</span><h2>Make a box</h2></div><Plus size={19} /></div><p>Name a new question box.</p><form onSubmit={createBox} className="create-form"><label htmlFor="box-title">Box name</label><input id="box-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={60} required /><button className="button button-primary button-wide" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17} /> : <>Create question box <ArrowUpRight size={16} /></>}</button></form></section>
-          <section className="theme-panel"><div className="section-title"><div><span className="section-number">03</span><h2>Link theme</h2></div></div><p>Choose a look for your public page.</p><div className="theme-options" role="group" aria-label="Public question page theme">{THEMES.map((theme) => <button type="button" key={theme.id} className={`theme-option ${activeBox?.theme === theme.id ? 'selected' : ''}`} aria-pressed={activeBox?.theme === theme.id} disabled={!activeBox || busy} onClick={() => void updateTheme(theme.id)}><span className={`theme-swatch swatch-${theme.id}`}><i /><i /></span><span className="theme-option-label"><strong>{theme.name}</strong><small>{theme.mode}</small></span>{activeBox?.theme === theme.id && <Check size={14} />}</button>)}</div>{!activeBox && <p className="theme-hint">Create a box to choose its theme.</p>}</section>
+          <section className="theme-panel"><div className="section-title"><div><span className="section-number">03</span><h2>Link theme</h2></div></div><p>Choose a look for your public page.</p><div className="theme-options" role="group" aria-label="Public question page theme">{THEMES.map((theme) => <button type="button" key={theme.id} className={`theme-option ${theme.motion ? 'theme-option-motion' : ''} ${activeBox?.theme === theme.id ? 'selected' : ''}`} aria-pressed={activeBox?.theme === theme.id} disabled={!activeBox || busy} onClick={() => void updateTheme(theme.id)}><span className={`theme-swatch swatch-${theme.id}`}><i /><i /></span><span className="theme-option-label"><strong>{theme.name}</strong><small>{theme.mode}{theme.motion ? ' · MOTION' : ''}</small></span>{activeBox?.theme === theme.id && <Check size={14} />}</button>)}</div>{!activeBox && <p className="theme-hint">Create a box to choose its theme.</p>}</section>
         </aside>
       </div> : <div className="inbox-layout">
         <section className="inbox-section">

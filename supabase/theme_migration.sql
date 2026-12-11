@@ -1,6 +1,6 @@
 alter table public.question_boxes
   add column if not exists theme text not null default 'midnight'
-  check (theme in ('midnight', 'pine', 'daylight', 'blush'));
+  check (theme in ('midnight', 'pine', 'daylight', 'blush', 'tide', 'prism'));
 
 grant select, insert, update on public.question_boxes to authenticated;
 
