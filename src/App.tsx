@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Clipboard, House, Inbox, LoaderCircle, LockKeyhole, LogOut, MessageCircleQuestion, Plus, Send, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Clipboard, House, ImagePlus, Inbox, LoaderCircle, LockKeyhole, LogOut, MessageCircleQuestion, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 
 type PublicTheme = 'midnight' | 'pine' | 'daylight' | 'blush';
-type Box = { id: string; title: string; slug: string; created_at: string; theme: PublicTheme; username: string; demoOwner?: string };
+type Box = { id: string; title: string; slug: string; created_at: string; theme: PublicTheme; username: string; logoUrl?: string; demoOwner?: string };
 type Question = { id: string; box_id: string; body: string; created_at: string };
-type DemoStore = { boxes: Box[]; questions: Question[] };
+type DemoStore = { boxes: Box[]; questions: Question[]; logos?: Record<string, string> };
 const THEMES: { id: PublicTheme; name: string; mode: 'DARK' | 'LIGHT' }[] = [
   { id: 'midnight', name: 'Midnight', mode: 'DARK' },
   { id: 'pine', name: 'Pine', mode: 'DARK' },
@@ -17,6 +17,8 @@ const THEMES: { id: PublicTheme; name: string; mode: 'DARK' | 'LIGHT' }[] = [
 
 const STORE_KEY = 'askany-demo-store';
 const OWNER_KEY = 'askany-demo-owner';
+const LOGO_BUCKET = 'brand-logos';
+const MAX_LOGO_BYTES = 1024 * 1024;
 const { VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY } = import.meta.env;
 const supabase = VITE_SUPABASE_URL && VITE_SUPABASE_ANON_KEY
   ? createClient(VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY)
@@ -34,13 +36,26 @@ function readStore(): DemoStore {
       }
       return { ...box, theme: box.theme ?? 'midnight', username: box.username ?? '' };
     });
-    const result = { ...stored, boxes };
+    const result = { ...stored, boxes, logos: stored.logos ?? {} };
     if (migrated) writeStore(result);
     return result;
   }
   catch { return { boxes: [], questions: [] }; }
 }
 function writeStore(store: DemoStore) { localStorage.setItem(STORE_KEY, JSON.stringify(store)); }
+function getPublicLogoUrl(path: string) { return supabase?.storage.from(LOGO_BUCKET).getPublicUrl(path).data.publicUrl ?? ''; }
+function getDemoLogo(store: DemoStore, demoOwner: string) {
+  const logos = store.logos ?? {};
+  return logos[demoOwner] ?? Object.entries(logos).find(([owner]) => slugPart(owner) === demoOwner)?.[1] ?? '';
+}
+function fileAsDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read the logo file.'));
+    reader.onerror = () => reject(new Error('Could not read the logo file.'));
+    reader.readAsDataURL(file);
+  });
+}
 function makeBoxSlug() { return crypto.randomUUID().replace(/-/g, ''); }
 function slugPart(email: string) { return email.split('@')[0].replace(/[^a-z0-9]/gi, '').slice(0, 12) || 'ask'; }
 function dateLabel(date: string) { return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(date)); }
@@ -62,6 +77,9 @@ export default function App() {
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [title, setTitle] = useState('Ask me anything');
   const [username, setUsername] = useState('');
+  const [logoPath, setLogoPath] = useState('');
+  const [logoUrl, setLogoUrl] = useState('');
+  const [logoBusy, setLogoBusy] = useState(false);
   const [question, setQuestion] = useState('');
   const [notice, setNotice] = useState('');
   const [sent, setSent] = useState(false);
@@ -72,6 +90,25 @@ export default function App() {
   const publicUrl = activeBox ? `${window.location.origin}/box/${activeBox.slug}` : '';
 
   useEffect(() => setUsername(activeBox?.username ?? ''), [activeBox?.id, activeBox?.username]);
+
+  useEffect(() => {
+    if (publicRoute || !ownerEmail) return;
+    let cancelled = false;
+    if (supabase && session?.user.id) {
+      void supabase.from('profiles').select('logo_path').eq('user_id', session.user.id).maybeSingle().then(({ data }) => {
+        if (cancelled) return;
+        const path = data?.logo_path ?? '';
+        setLogoPath(path);
+        setLogoUrl(path ? getPublicLogoUrl(path) : '');
+      });
+    } else if (!supabase && demoOwner) {
+      const store = readStore();
+      const storedLogo = getDemoLogo(store, demoOwner);
+      setLogoPath('');
+      setLogoUrl(storedLogo);
+    }
+    return () => { cancelled = true; };
+  }, [ownerEmail, session?.user.id, publicRoute, demoOwner]);
 
   useEffect(() => {
     if (!boxToDelete) return;
@@ -99,9 +136,11 @@ export default function App() {
       if (supabase) {
         const { data } = await supabase.rpc('get_public_question_box', { p_slug: match[1] });
         const result = Array.isArray(data) ? data[0] : data;
-        if (!cancelled && result) setPublicBox({ ...result, created_at: '', theme: result.theme ?? 'midnight', username: result.username ?? '' } as Box);
+        if (!cancelled && result) setPublicBox({ ...result, created_at: '', theme: result.theme ?? 'midnight', username: result.username ?? '', logoUrl: result.logo_path ? getPublicLogoUrl(result.logo_path) : '' } as Box);
       } else {
-        const result = readStore().boxes.find((box) => box.slug === match[1]);
+        const store = readStore();
+        const result = store.boxes.find((box) => box.slug === match[1]);
+        if (result) result.logoUrl = getDemoLogo(store, result.demoOwner ?? '');
         if (!cancelled && result) setPublicBox(result);
       }
       if (!cancelled) setLoading(false);
@@ -275,6 +314,79 @@ export default function App() {
     setBusy(false);
   }
 
+  async function uploadLogo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setNotice('Choose a PNG, JPG, or WebP image.');
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      setNotice('Logo must be 1 MB or smaller.');
+      return;
+    }
+
+    setLogoBusy(true); setNotice('');
+    if (supabase && session?.user.id) {
+      const extension = file.type === 'image/jpeg' ? 'jpg' : file.type === 'image/webp' ? 'webp' : 'png';
+      const path = `${session.user.id}/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from(LOGO_BUCKET).upload(path, file, { contentType: file.type, cacheControl: '3600' });
+      if (uploadError) {
+        setNotice(uploadError.message);
+        setLogoBusy(false);
+        return;
+      }
+      const { error: profileError } = await supabase.from('profiles').upsert({ user_id: session.user.id, logo_path: path }, { onConflict: 'user_id' });
+      if (profileError) {
+        await supabase.storage.from(LOGO_BUCKET).remove([path]);
+        setNotice(profileError.message);
+        setLogoBusy(false);
+        return;
+      }
+      if (logoPath) await supabase.storage.from(LOGO_BUCKET).remove([logoPath]);
+      setLogoPath(path);
+      setLogoUrl(getPublicLogoUrl(path));
+    } else if (!supabase && demoOwner) {
+      try {
+        const dataUrl = await fileAsDataUrl(file);
+        const store = readStore();
+        store.logos = { ...store.logos, [demoOwner]: dataUrl };
+        writeStore(store);
+        setLogoUrl(dataUrl);
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'Could not save the logo.');
+        setLogoBusy(false);
+        return;
+      }
+    }
+    setNotice('Logo updated on all public links.');
+    setLogoBusy(false);
+  }
+
+  async function removeLogo() {
+    if (!logoUrl || logoBusy) return;
+    setLogoBusy(true); setNotice('');
+    if (supabase && session?.user.id) {
+      const { error } = await supabase.from('profiles').update({ logo_path: null }).eq('user_id', session.user.id);
+      if (error) {
+        setNotice(error.message);
+        setLogoBusy(false);
+        return;
+      }
+      if (logoPath) await supabase.storage.from(LOGO_BUCKET).remove([logoPath]);
+    } else if (!supabase && demoOwner) {
+      const store = readStore();
+      delete store.logos?.[demoOwner];
+      delete store.logos?.[slugPart(demoOwner)];
+      writeStore(store);
+    }
+    setLogoPath('');
+    setLogoUrl('');
+    setNotice('Logo removed from all public links.');
+    setLogoBusy(false);
+  }
+
   async function signOut() {
     if (supabase) {
       await supabase.auth.signOut();
@@ -293,6 +405,7 @@ export default function App() {
     <a className="wordmark public-brand" href="/"><span>ask</span><span className="wordmark-any">any</span></a>
     <div className="public-wrap">{loading ? <div className="center-state"><LoaderCircle className="spin" /> Loading question box</div> : publicBox ? <section className="public-card">
       <span className="eyebrow"><i className="live-dot" /> anonymous question box</span>
+      {publicBox.logoUrl && <img className="public-owner-logo" src={publicBox.logoUrl} alt="" />}
       <h1>{publicBox.title}</h1>{publicBox.username && <p className="creator-handle">from <strong>@{publicBox.username}</strong></p>}<p className="public-intro">Your question is anonymous. Only the box owner can read it.</p>
       {sent ? <div className="sent-state"><span className="sent-icon"><Check size={23} /></span><h2>Question sent.</h2><p>Your question was sent anonymously.</p><button className="text-button" onClick={() => { setSent(false); setNotice(''); }}>Send another <ArrowUpRight size={15} /></button></div> : <form onSubmit={submitQuestion} className="question-form">
         <label htmlFor="question">Your question</label><textarea id="question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="What have you always wanted to ask?" maxLength={1000} required rows={5} />
@@ -326,7 +439,7 @@ export default function App() {
           {activeBox ? <>
             <article className="home-box-card">
               <div className="inbox-box-title"><div className="inbox-symbol"><MessageCircleQuestion size={20} /></div><div><h3>{activeBox.title}</h3><span>Created {dateLabel(activeBox.created_at)}</span></div><span className="box-live"><i className="live-dot" /> LIVE</span></div>
-              <div className="creator-setting"><div className="creator-setting-copy"><strong>Public username</strong><span>Shown on your page. Questions stay anonymous.</span></div><form className="creator-username-form" onSubmit={saveUsername}><div className="username-control"><span aria-hidden="true">@</span><input id="box-username" aria-label="Public username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="yourname" maxLength={25} pattern="@?[A-Za-z0-9_.\-]{2,24}" autoComplete="username" title="Use 2–24 letters, numbers, dots, underscores, or hyphens. You can include @." /></div><button className="button button-secondary" disabled={busy || username.trim().replace(/^@/, '') === (activeBox.username ?? '')}>{busy ? <LoaderCircle className="spin" size={16} /> : 'Save'}</button></form></div>
+              <div className="creator-setting"><div className="creator-setting-copy"><strong>Public username</strong><span>Shown on this page. Logo appears on all your links.</span></div><div className="brand-logo-control"><span className="brand-logo-preview">{logoUrl ? <img src={logoUrl} alt="Your logo" /> : <ImagePlus size={18} />}</span><label className="button button-secondary brand-logo-upload" htmlFor="brand-logo-file">{logoBusy ? <LoaderCircle className="spin" size={14} /> : logoUrl ? 'Change logo' : 'Add logo'}<input id="brand-logo-file" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void uploadLogo(event)} disabled={logoBusy} /></label>{logoUrl && <button className="icon-button brand-logo-remove" type="button" title="Remove logo from all links" aria-label="Remove logo from all links" onClick={() => void removeLogo()} disabled={logoBusy}><X size={15} /></button>}</div><form className="creator-username-form" onSubmit={saveUsername}><div className="username-control"><span aria-hidden="true">@</span><input id="box-username" aria-label="Public username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="yourname" maxLength={25} pattern="@?[A-Za-z0-9_.\-]{2,24}" autoComplete="username" title="Use 2–24 letters, numbers, dots, underscores, or hyphens. You can include @." /></div><button className="button button-secondary" disabled={busy || username.trim().replace(/^@/, '') === (activeBox.username ?? '')}>{busy ? <LoaderCircle className="spin" size={16} /> : 'Save'}</button></form></div>
               <p className="home-box-copy">Share this link to receive anonymous questions in your private inbox.</p>
               <div className="share-link"><span>{publicUrl.replace(/^https?:\/\//, '')}</span><button className="icon-button copy-button" aria-label="Copy question box link" title="Copy link" onClick={copyLink}><Clipboard size={16} /></button></div>
               <div className="home-box-actions"><button className="button button-primary" onClick={copyLink}><Clipboard size={16} /> Copy link</button><a className="button button-secondary" href={`/box/${activeBox.slug}`} target="_blank" rel="noreferrer">Preview public box <ArrowUpRight size={14} /></a><button type="button" className="icon-button delete-box-action" aria-label={`Delete ${activeBox.title} question box`} title="Delete question box" onClick={() => setBoxToDelete(activeBox)}><Trash2 size={16} /></button></div>
