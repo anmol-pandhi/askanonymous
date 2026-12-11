@@ -5,7 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Clipboard, House, Inbox, LoaderCircle, LockKeyhole, LogOut, MessageCircleQuestion, Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 
 type PublicTheme = 'midnight' | 'pine' | 'daylight' | 'blush';
-type Box = { id: string; title: string; slug: string; created_at: string; theme: PublicTheme; username: string };
+type Box = { id: string; title: string; slug: string; created_at: string; theme: PublicTheme; username: string; demoOwner?: string };
 type Question = { id: string; box_id: string; body: string; created_at: string };
 type DemoStore = { boxes: Box[]; questions: Question[] };
 const THEMES: { id: PublicTheme; name: string; mode: 'DARK' | 'LIGHT' }[] = [
@@ -25,11 +25,23 @@ const supabase = VITE_SUPABASE_URL && VITE_SUPABASE_ANON_KEY
 function readStore(): DemoStore {
   try {
     const stored = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{"boxes":[],"questions":[]}') as DemoStore;
-    return { ...stored, boxes: stored.boxes.map((box) => ({ ...box, theme: box.theme ?? 'midnight', username: box.username ?? '' })) };
+    let migrated = false;
+    const boxes = stored.boxes.map((box) => {
+      const oldSlug = box.slug.match(/^([A-Za-z0-9]{1,12})-([a-z0-9]{6})$/);
+      if (!box.demoOwner && oldSlug) {
+        migrated = true;
+        return { ...box, slug: makeBoxSlug(), demoOwner: oldSlug[1], theme: box.theme ?? 'midnight', username: box.username ?? '' };
+      }
+      return { ...box, theme: box.theme ?? 'midnight', username: box.username ?? '' };
+    });
+    const result = { ...stored, boxes };
+    if (migrated) writeStore(result);
+    return result;
   }
   catch { return { boxes: [], questions: [] }; }
 }
 function writeStore(store: DemoStore) { localStorage.setItem(STORE_KEY, JSON.stringify(store)); }
+function makeBoxSlug() { return crypto.randomUUID().replace(/-/g, ''); }
 function slugPart(email: string) { return email.split('@')[0].replace(/[^a-z0-9]/gi, '').slice(0, 12) || 'ask'; }
 function dateLabel(date: string) { return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(date)); }
 
@@ -117,7 +129,7 @@ export default function App() {
         }
       } else if (!supabase && demoOwner) {
         const store = readStore();
-        const ownBoxes = store.boxes.filter((box) => box.slug.startsWith(`${slugPart(demoOwner)}-`));
+        const ownBoxes = store.boxes.filter((box) => box.demoOwner === demoOwner || box.demoOwner === slugPart(demoOwner) || (!box.demoOwner && box.slug.startsWith(`${slugPart(demoOwner)}-`)));
         if (!cancelled) {
           setBoxes(ownBoxes);
           setQuestions(store.questions.filter((q) => ownBoxes.some((box) => box.id === q.box_id)));
@@ -155,13 +167,13 @@ export default function App() {
     event.preventDefault();
     if (!title.trim() || !ownerEmail) return;
     setBusy(true);
-    const slug = `${slugPart(ownerEmail)}-${Math.random().toString(36).slice(2, 8)}`;
+    const slug = makeBoxSlug();
     if (supabase && session?.user.id) {
       const { data, error } = await supabase.from('question_boxes').insert({ user_id: session.user.id, title: title.trim(), slug, theme: 'midnight', username: '' }).select('id,title,slug,created_at,theme,username').single();
       if (error) setNotice(error.message);
       else if (data) { setBoxes((current) => [data as Box, ...current]); setSelectedId(data.id); }
     } else {
-      const created: Box = { id: crypto.randomUUID(), title: title.trim(), slug, created_at: new Date().toISOString(), theme: 'midnight', username: '' };
+      const created: Box = { id: crypto.randomUUID(), title: title.trim(), slug, created_at: new Date().toISOString(), theme: 'midnight', username: '', demoOwner: ownerEmail };
       const store = readStore(); store.boxes.unshift(created); writeStore(store);
       setBoxes((current) => [created, ...current]); setSelectedId(created.id);
     }
